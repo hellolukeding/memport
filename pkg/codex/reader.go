@@ -1,61 +1,84 @@
 package codex
 
 import (
-	"encoding/json"
-	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/hellolukeding/memport/pkg/types"
 )
 
-type Reader struct {
-	projectPath string
+func ReadMemory(projectPath string) (*types.Memory, error) {
+	mem := &types.Memory{
+		Preferences: make(map[string]string),
+		Metadata:    make(map[string]interface{}),
+	}
+
+	agentsPath := filepath.Join(projectPath, "AGENTS.md")
+	if data, err := os.ReadFile(agentsPath); err == nil {
+		parseAgentsMd(mem, string(data))
+	}
+
+	memoryPath := filepath.Join(projectPath, "MEMORY.md")
+	if data, err := os.ReadFile(memoryPath); err == nil {
+		mem.History = append(mem.History, types.HistoryEntry{
+			Timestamp: time.Now(),
+			Content:   string(data),
+			Type:      "project-history",
+		})
+	}
+
+	memPath := filepath.Join(projectPath, "MEM.md")
+	if data, err := os.ReadFile(memPath); err == nil {
+		mem.History = append(mem.History, types.HistoryEntry{
+			Timestamp: time.Now(),
+			Content:   string(data),
+			Type:      "session-state",
+		})
+	}
+
+	return mem, nil
 }
 
-func NewReader(projectPath string) *Reader {
-	return &Reader{projectPath: projectPath}
+func parseAgentsMd(mem *types.Memory, content string) {
+	lines := strings.Split(content, "\n")
+	var currentSection string
+	var sectionContent strings.Builder
+
+	flushSection := func() {
+		if currentSection == "" {
+			return
+		}
+		text := strings.TrimSpace(sectionContent.String())
+		applySection(mem, currentSection, text)
+		sectionContent.Reset()
+	}
+
+	for _, line := range lines {
+		if strings.HasPrefix(line, "# ") {
+			flushSection()
+			mem.ProjectName = strings.TrimPrefix(line, "# ")
+			currentSection = ""
+		} else if strings.HasPrefix(line, "## ") {
+			flushSection()
+			currentSection = strings.TrimPrefix(line, "## ")
+		} else {
+			sectionContent.WriteString(line + "\n")
+		}
+	}
+	flushSection()
 }
 
-// ReadMemory reads Codex memory files
-func (r *Reader) ReadMemory() (map[string]interface{}, error) {
-	memory := make(map[string]interface{})
-
-	// Read AGENTS.md
-	agentsMdPath := filepath.Join(r.projectPath, "AGENTS.md")
-	if content, err := os.ReadFile(agentsMdPath); err == nil {
-		memory["agents_md"] = string(content)
+func applySection(mem *types.Memory, section, content string) {
+	switch strings.ToLower(section) {
+	case "instructions", "guidelines", "rules", "behavioral guidelines":
+		mem.Instructions = content
+	case "context", "project overview", "overview", "about":
+		mem.Context = content
+	default:
+		if mem.Context == "" {
+			mem.Context = content
+		}
 	}
-
-	// Read MEMORY.md
-	memoryMdPath := filepath.Join(r.projectPath, "MEMORY.md")
-	if content, err := os.ReadFile(memoryMdPath); err == nil {
-		memory["memory_md"] = string(content)
-	}
-
-	// Read MEM.md
-	memMdPath := filepath.Join(r.projectPath, "MEM.md")
-	if content, err := os.ReadFile(memMdPath); err == nil {
-		memory["mem_md"] = string(content)
-	}
-
-	return memory, nil
-}
-
-// Export exports memory to JSON file
-func (r *Reader) Export(outputPath string) error {
-	memory, err := r.ReadMemory()
-	if err != nil {
-		return fmt.Errorf("failed to read memory: %w", err)
-	}
-
-	data, err := json.MarshalIndent(memory, "", "  ")
-	if err != nil {
-		return fmt.Errorf("failed to marshal JSON: %w", err)
-	}
-
-	if err := os.WriteFile(outputPath, data, 0644); err != nil {
-		return fmt.Errorf("failed to write file: %w", err)
-	}
-
-	fmt.Printf("✓ Exported Codex memory to %s\n", outputPath)
-	return nil
 }

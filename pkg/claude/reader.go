@@ -1,57 +1,93 @@
 package claude
 
 import (
-	"encoding/json"
-	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/hellolukeding/memport/pkg/types"
 )
 
-type Reader struct {
-	projectPath string
-}
+func ReadMemory(projectPath string) (*types.Memory, error) {
+	claudeDir := filepath.Join(projectPath, ".claude")
+	primaryPath := filepath.Join(claudeDir, "CLAUDE.md")
+	fallbackPath := filepath.Join(projectPath, "CLAUDE.md")
 
-func NewReader(projectPath string) *Reader {
-	return &Reader{projectPath: projectPath}
-}
-
-// ReadMemory reads Claude Code memory files
-func (r *Reader) ReadMemory() (map[string]interface{}, error) {
-	memory := make(map[string]interface{})
-
-	// Read .claude/CLAUDE.md
-	claudeMdPath := filepath.Join(r.projectPath, ".claude", "CLAUDE.md")
-	if content, err := os.ReadFile(claudeMdPath); err == nil {
-		memory["claude_md"] = string(content)
+	var filePath string
+	if _, err := os.Stat(primaryPath); err == nil {
+		filePath = primaryPath
+	} else if _, err := os.Stat(fallbackPath); err == nil {
+		filePath = fallbackPath
+	} else {
+		return &types.Memory{}, nil
 	}
 
-	// Read CLAUDE.md (root level)
-	rootClaudeMdPath := filepath.Join(r.projectPath, "CLAUDE.md")
-	if content, err := os.ReadFile(rootClaudeMdPath); err == nil {
-		memory["root_claude_md"] = string(content)
-	}
-
-	// TODO: Read auto memory from ~/.claude/projects/{project}/memory/
-
-	return memory, nil
-}
-
-// Export exports memory to JSON file
-func (r *Reader) Export(outputPath string) error {
-	memory, err := r.ReadMemory()
+	data, err := os.ReadFile(filePath)
 	if err != nil {
-		return fmt.Errorf("failed to read memory: %w", err)
+		return nil, err
 	}
 
-	data, err := json.MarshalIndent(memory, "", "  ")
-	if err != nil {
-		return fmt.Errorf("failed to marshal JSON: %w", err)
+	return parseClaudeMd(string(data)), nil
+}
+
+func parseClaudeMd(content string) *types.Memory {
+	mem := &types.Memory{
+		Preferences: make(map[string]string),
+		Metadata:    make(map[string]interface{}),
+		CreatedAt:   time.Now(),
+		UpdatedAt:   time.Now(),
 	}
 
-	if err := os.WriteFile(outputPath, data, 0644); err != nil {
-		return fmt.Errorf("failed to write file: %w", err)
+	lines := strings.Split(content, "\n")
+	var currentSection string
+	var sectionContent strings.Builder
+
+	for _, line := range lines {
+		if strings.HasPrefix(line, "# ") {
+			if currentSection != "" {
+				applySection(mem, currentSection, strings.TrimSpace(sectionContent.String()))
+				sectionContent.Reset()
+			}
+			mem.ProjectName = strings.TrimPrefix(line, "# ")
+			currentSection = ""
+		} else if strings.HasPrefix(line, "## ") {
+			if currentSection != "" {
+				applySection(mem, currentSection, strings.TrimSpace(sectionContent.String()))
+				sectionContent.Reset()
+			}
+			currentSection = strings.TrimPrefix(line, "## ")
+		} else {
+			sectionContent.WriteString(line + "\n")
+		}
 	}
 
-	fmt.Printf("✓ Exported Claude Code memory to %s\n", outputPath)
-	return nil
+	if currentSection != "" {
+		applySection(mem, currentSection, strings.TrimSpace(sectionContent.String()))
+	}
+
+	return mem
+}
+
+func applySection(mem *types.Memory, section, content string) {
+	switch strings.ToLower(section) {
+	case "instructions", "guidelines", "rules":
+		if mem.Instructions == "" {
+			mem.Instructions = content
+		} else {
+			mem.Instructions += "\n\n" + content
+		}
+	case "context", "project overview", "overview", "about":
+		if mem.Context == "" {
+			mem.Context = content
+		} else {
+			mem.Context += "\n\n" + content
+		}
+	default:
+		if mem.Context == "" {
+			mem.Context = content
+		} else {
+			mem.Context += "\n\n" + content
+		}
+	}
 }

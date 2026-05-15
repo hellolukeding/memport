@@ -1,65 +1,78 @@
 package codex
 
 import (
-	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
+	"strings"
+
+	"github.com/hellolukeding/memport/pkg/types"
 )
 
-type Writer struct {
-	projectPath string
-}
+func WriteMemory(projectPath string, mem *types.Memory) error {
+	agentsPath := filepath.Join(projectPath, "AGENTS.md")
+	content := generateAgentsMd(mem)
 
-func NewWriter(projectPath string) *Writer {
-	return &Writer{projectPath: projectPath}
-}
-
-// WriteMemory writes memory to Codex files
-func (w *Writer) WriteMemory(memory map[string]interface{}) error {
-	// Write AGENTS.md
-	if content, ok := memory["agents_md"].(string); ok {
-		agentsMdPath := filepath.Join(w.projectPath, "AGENTS.md")
-		if err := os.WriteFile(agentsMdPath, []byte(content), 0644); err != nil {
-			return fmt.Errorf("failed to write AGENTS.md: %w", err)
-		}
+	if err := os.WriteFile(agentsPath, []byte(content), 0644); err != nil {
+		return fmt.Errorf("failed to write AGENTS.md: %w", err)
 	}
 
-	// Write MEMORY.md
-	if content, ok := memory["memory_md"].(string); ok {
-		memoryMdPath := filepath.Join(w.projectPath, "MEMORY.md")
-		if err := os.WriteFile(memoryMdPath, []byte(content), 0644); err != nil {
+	if len(mem.History) > 0 {
+		memoryPath := filepath.Join(projectPath, "MEMORY.md")
+		memoryContent := generateMemoryMd(mem)
+		if err := os.WriteFile(memoryPath, []byte(memoryContent), 0644); err != nil {
 			return fmt.Errorf("failed to write MEMORY.md: %w", err)
 		}
 	}
 
-	// Write MEM.md
-	if content, ok := memory["mem_md"].(string); ok {
-		memMdPath := filepath.Join(w.projectPath, "MEM.md")
-		if err := os.WriteFile(memMdPath, []byte(content), 0644); err != nil {
-			return fmt.Errorf("failed to write MEM.md: %w", err)
-		}
-	}
-
 	return nil
 }
 
-// Import imports memory from JSON file
-func (w *Writer) Import(inputPath string) error {
-	data, err := os.ReadFile(inputPath)
-	if err != nil {
-		return fmt.Errorf("failed to read file: %w", err)
+func generateAgentsMd(mem *types.Memory) string {
+	var sb strings.Builder
+
+	if mem.ProjectName != "" {
+		sb.WriteString(fmt.Sprintf("# %s\n\n", mem.ProjectName))
 	}
 
-	var memory map[string]interface{}
-	if err := json.Unmarshal(data, &memory); err != nil {
-		return fmt.Errorf("failed to unmarshal JSON: %w", err)
+	if mem.Context != "" {
+		sb.WriteString(fmt.Sprintf("## Project Overview\n\n%s\n\n", mem.Context))
 	}
 
-	if err := w.WriteMemory(memory); err != nil {
-		return err
+	if mem.Instructions != "" {
+		sb.WriteString(fmt.Sprintf("## Instructions\n\n%s\n\n", mem.Instructions))
 	}
 
-	fmt.Printf("✓ Imported memory to Codex\n")
-	return nil
+	if len(mem.Preferences) > 0 {
+		sb.WriteString("## Preferences\n\n")
+		keys := make([]string, 0, len(mem.Preferences))
+		for k := range mem.Preferences {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			sb.WriteString(fmt.Sprintf("- **%s**: %s\n", k, mem.Preferences[k]))
+		}
+		sb.WriteString("\n")
+	}
+
+	return sb.String()
+}
+
+func generateMemoryMd(mem *types.Memory) string {
+	var sb strings.Builder
+	sb.WriteString("# Project History\n\n")
+
+	for _, entry := range mem.History {
+		if entry.Type == "project-history" || entry.Type == "" {
+			if !entry.Timestamp.IsZero() {
+				sb.WriteString(fmt.Sprintf("## %s\n\n", entry.Timestamp.Format("2006-01-02 15:04:05")))
+			}
+			sb.WriteString(entry.Content)
+			sb.WriteString("\n\n")
+		}
+	}
+
+	return sb.String()
 }

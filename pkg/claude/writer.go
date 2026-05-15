@@ -1,63 +1,50 @@
 package claude
 
 import (
-	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
+
+	"github.com/hellolukeding/memport/pkg/types"
 )
 
-type Writer struct {
-	projectPath string
-}
-
-func NewWriter(projectPath string) *Writer {
-	return &Writer{projectPath: projectPath}
-}
-
-// WriteMemory writes memory to Claude Code files
-func (w *Writer) WriteMemory(memory map[string]interface{}) error {
-	// Ensure .claude directory exists
-	claudeDir := filepath.Join(w.projectPath, ".claude")
+func WriteMemory(projectPath string, mem *types.Memory) error {
+	claudeDir := filepath.Join(projectPath, ".claude")
 	if err := os.MkdirAll(claudeDir, 0755); err != nil {
 		return fmt.Errorf("failed to create .claude directory: %w", err)
 	}
 
-	// Write .claude/CLAUDE.md
-	if content, ok := memory["claude_md"].(string); ok {
-		claudeMdPath := filepath.Join(claudeDir, "CLAUDE.md")
-		if err := os.WriteFile(claudeMdPath, []byte(content), 0644); err != nil {
-			return fmt.Errorf("failed to write CLAUDE.md: %w", err)
-		}
+	filePath := filepath.Join(claudeDir, "CLAUDE.md")
+	content := generateClaudeMd(mem)
+	if err := os.WriteFile(filePath, []byte(content), 0644); err != nil {
+		return fmt.Errorf("failed to write CLAUDE.md: %w", err)
 	}
-
-	// Write root CLAUDE.md
-	if content, ok := memory["root_claude_md"].(string); ok {
-		rootClaudeMdPath := filepath.Join(w.projectPath, "CLAUDE.md")
-		if err := os.WriteFile(rootClaudeMdPath, []byte(content), 0644); err != nil {
-			return fmt.Errorf("failed to write root CLAUDE.md: %w", err)
-		}
-	}
-
 	return nil
 }
 
-// Import imports memory from JSON file
-func (w *Writer) Import(inputPath string) error {
-	data, err := os.ReadFile(inputPath)
-	if err != nil {
-		return fmt.Errorf("failed to read file: %w", err)
+func generateClaudeMd(mem *types.Memory) string {
+	var sb strings.Builder
+
+	if mem.ProjectName != "" {
+		sb.WriteString(fmt.Sprintf("# %s\n\n", mem.ProjectName))
 	}
 
-	var memory map[string]interface{}
-	if err := json.Unmarshal(data, &memory); err != nil {
-		return fmt.Errorf("failed to unmarshal JSON: %w", err)
+	if mem.Context != "" {
+		sb.WriteString(fmt.Sprintf("## Context\n\n%s\n\n", mem.Context))
 	}
 
-	if err := w.WriteMemory(memory); err != nil {
-		return err
+	if mem.Instructions != "" {
+		sb.WriteString(fmt.Sprintf("## Instructions\n\n%s\n\n", mem.Instructions))
 	}
 
-	fmt.Printf("✓ Imported memory to Claude Code\n")
-	return nil
+	if len(mem.Preferences) > 0 {
+		sb.WriteString("## Preferences\n\n")
+		for k, v := range mem.Preferences {
+			sb.WriteString(fmt.Sprintf("- **%s**: %s\n", k, v))
+		}
+		sb.WriteString("\n")
+	}
+
+	return sb.String()
 }
