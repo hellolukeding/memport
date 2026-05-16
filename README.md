@@ -2,6 +2,8 @@
 
 Memory synchronization tool for AI coding assistants (Claude Code ↔ Codex)
 
+[中文文档](docs/zh-CN.md)
+
 ## Why memport?
 
 Claude Code and Codex each maintain their own project memory files. When you switch between tools, you lose context. memport bridges this gap by syncing memory in both directions.
