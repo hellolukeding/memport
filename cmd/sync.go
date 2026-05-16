@@ -7,7 +7,6 @@ import (
 	"github.com/spf13/cobra"
 )
 
-var projectPath string
 var strategy string
 var dryRun bool
 
@@ -32,7 +31,6 @@ Examples:
 }
 
 func init() {
-	syncCmd.Flags().StringVarP(&projectPath, "project", "p", ".", "Path to the project directory")
 	syncCmd.Flags().StringVarP(&strategy, "strategy", "s", "merge", "Merge strategy: merge, overwrite, keep-both")
 	syncCmd.Flags().BoolVar(&dryRun, "dry-run", false, "Preview what would be synced without writing files")
 }
