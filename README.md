@@ -1,5 +1,12 @@
 # memport
 
+[![CI](https://github.com/hellolukeding/memport/actions/workflows/ci.yml/badge.svg)](https://github.com/hellolukeding/memport/actions/workflows/ci.yml)
+[![Release](https://github.com/hellolukeding/memport/actions/workflows/release.yml/badge.svg)](https://github.com/hellolukeding/memport/actions/workflows/release.yml)
+[![Go Version](https://img.shields.io/github/go-mod/go-version/hellolukeding/memport)](https://go.dev/)
+[![Latest Release](https://img.shields.io/github/v/release/hellolukeding/memport)](https://github.com/hellolukeding/memport/releases)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Go Report Card](https://goreportcard.com/badge/github.com/hellolukeding/memport)](https://goreportcard.com/report/github.com/hellolukeding/memport)
+
 Memory synchronization tool for AI coding assistants (Claude Code ↔ Codex)
 
 [中文文档](docs/zh-CN.md)
